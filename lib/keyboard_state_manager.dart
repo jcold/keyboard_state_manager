@@ -1,3 +1,42 @@
+/// 键盘状态管理模块
+///
+/// 提供完整的键盘状态监听和管理功能，包括：
+/// - 键盘显示/隐藏状态检测
+/// - 键盘高度变化监听
+/// - 键盘状态变化回调（开始、变化中、结束）
+/// - 防抖机制，避免频繁触发
+/// - Provider 模式支持，方便在 widget 树中访问键盘状态
+///
+/// 主要类：
+/// - [KeyboardState]: 键盘状态枚举（hidden, showing, shown, hiding）
+/// - [KeyboardStateEvent]: 键盘状态变化事件，包含状态、当前高度、最终高度等信息
+/// - [KeyboardStateManager]: 键盘状态管理器，提供状态监听和回调
+/// - [KeyboardStateProvider]: InheritedWidget，提供 Provider 模式支持
+/// - [KeyboardStateManagerWithProvider]: 带 Provider 的键盘状态管理器封装
+///
+/// 使用示例：
+/// ```dart
+/// KeyboardStateManager(
+///   onStateStart: (event) {
+///     print('键盘状态开始变化: ${event.state}');
+///   },
+///   onStateChange: (event) {
+///     print('键盘高度变化: ${event.currentHeight}px');
+///   },
+///   onStateEnd: (event) {
+///     print('键盘状态稳定: ${event.finalHeight}px');
+///   },
+///   builder: (context, event) {
+///     return YourWidget(keyboardEvent: event);
+///   },
+/// )
+/// ```
+///
+/// 依赖：
+/// - flutter_keyboard_visibility: 用于检测键盘可见性
+
+library keyboard_stateful.keyboard_state_manager;
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
@@ -62,7 +101,7 @@ class KeyboardStateManager extends StatefulWidget {
     this.onStateChange,
     this.onStateEnd,
     this.debounceDelay = const Duration(milliseconds: 100),
-    this.rebuildOnHeightChange = false,
+    this.rebuildOnHeightChange = true,
     required this.builder,
   });
 

@@ -12,6 +12,7 @@ class NoteEditorExample extends StatefulWidget {
 class _NoteEditorExampleState extends State<NoteEditorExample> {
   double? _lockedToolbarHeight;
   bool _showSecondaryToolbar = false;
+  double _lastTotalHeight = 56.0; // 保存上次的总高度（一级工具栏高度），用于动画
 
   @override
   Widget build(BuildContext context) {
@@ -62,23 +63,39 @@ class _NoteEditorExampleState extends State<NoteEditorExample> {
               : 0.0;
 
           final primaryHeight = 56.0;
+          final totalToolbarHeight = primaryHeight + secondaryHeight;
+          
+          // 更新保存的总高度（用于动画）
+          if (totalToolbarHeight > 0) {
+            _lastTotalHeight = totalToolbarHeight;
+          }
+          
           final shouldShowToolbar =
               keyboardEvent.isVisible || _showSecondaryToolbar;
 
+          // 计算工具栏组的位置
+          // 如果键盘可见，工具栏在键盘上方
+          // 如果显示二级工具栏，工具栏在底部
+          // 否则，工具栏向下滑出屏幕
+          final toolbarBottom = keyboardEvent.isVisible
+              ? keyboardEvent.currentHeight
+              : (_showSecondaryToolbar ? 0.0 : -_lastTotalHeight);
+
           // 计算内容区底部 padding
-          // 如果显示二级工具栏，键盘已隐藏，只计算工具栏高度
-          // 如果键盘可见，只计算键盘和一级工具栏高度
-          final bottomPadding = _showSecondaryToolbar
-              ? (primaryHeight + secondaryHeight)
-              : (keyboardEvent.isVisible
-                    ? (keyboardEvent.currentHeight + primaryHeight)
-                    : 0.0);
+          // 当工具栏在屏幕内时（bottom >= 0），需要添加 padding
+          // 当工具栏滑出屏幕时（bottom < 0），不需要 padding
+          final effectiveToolbarHeight = toolbarBottom >= 0 ? totalToolbarHeight : 0.0;
+          final bottomPadding = keyboardEvent.isVisible
+              ? (keyboardEvent.currentHeight + effectiveToolbarHeight)
+              : effectiveToolbarHeight;
 
           return Stack(
             children: [
               // 内容区
               Positioned.fill(
-                child: Padding(
+                child: AnimatedPadding(
+                  duration: Duration(milliseconds: 2000),
+                  curve: Curves.easeInOut,
                   padding: EdgeInsets.only(bottom: bottomPadding),
                   child: SingleChildScrollView(
                     child: Padding(
@@ -101,63 +118,60 @@ class _NoteEditorExampleState extends State<NoteEditorExample> {
                 ),
               ),
 
-              // 二级工具栏
-              Positioned(
-                bottom: 0,
+              // 合并的工具栏组（上下滑动）
+              AnimatedPositioned(
+                duration: Duration(milliseconds: 2000),
+                curve: Curves.easeInOut,
+                bottom: toolbarBottom,
                 left: 0,
                 right: 0,
-                height: secondaryHeight,
-                child: AnimatedContainer(
-                  duration: Duration(milliseconds: 200),
-                  color: Colors.grey[200],
-                  child: _showSecondaryToolbar
-                      ? Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text('二级工具栏'),
-                              Text(
-                                '高度: ${secondaryHeight.toStringAsFixed(0)}px',
-                              ),
-                              Text(
-                                '锁定: ${_lockedToolbarHeight != null ? "是" : "否"}',
-                              ),
-                            ],
-                          ),
-                        )
-                      : null,
-                ),
-              ),
-
-              // 一级工具栏
-              Positioned(
-                bottom: _showSecondaryToolbar
-                    ? secondaryHeight
-                    : (keyboardEvent.isVisible
-                          ? keyboardEvent.currentHeight
-                          : 0.0),
-                left: 0,
-                right: 0,
+                height: shouldShowToolbar ? totalToolbarHeight : _lastTotalHeight,
                 child: IgnorePointer(
                   ignoring: !shouldShowToolbar,
-                  child: AnimatedOpacity(
-                    opacity: shouldShowToolbar ? 1.0 : 0.0,
-                    duration: Duration(milliseconds: 200),
-                    child: Container(
-                      height: primaryHeight,
-                      color: Colors.blue[700],
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          IconButton(
-                            icon: Icon(Icons.more_vert, color: Colors.white),
-                            onPressed: () =>
-                                _toggleSecondaryToolbar(keyboardEvent),
-                          ),
-                          Text('一级工具栏', style: TextStyle(color: Colors.white)),
-                        ],
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // 一级工具栏
+                      Container(
+                        height: primaryHeight,
+                        color: Colors.blue[700],
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            IconButton(
+                              icon: Icon(Icons.more_vert, color: Colors.white),
+                              onPressed: () =>
+                                  _toggleSecondaryToolbar(keyboardEvent),
+                            ),
+                            Text('一级工具栏',
+                                style: TextStyle(color: Colors.white)),
+                          ],
+                        ),
                       ),
-                    ),
+                      // 二级工具栏（始终存在，通过高度动画控制显示/隐藏）
+                      AnimatedContainer(
+                        duration: Duration(milliseconds: 2000),
+                        curve: Curves.easeInOut,
+                        height: secondaryHeight,
+                        color: Colors.grey[200],
+                        child: secondaryHeight > 0
+                            ? Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text('二级工具栏'),
+                                    Text(
+                                      '高度: ${secondaryHeight.toStringAsFixed(0)}px',
+                                    ),
+                                    Text(
+                                      '锁定: ${_lockedToolbarHeight != null ? "是" : "否"}',
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : null,
+                      ),
+                    ],
                   ),
                 ),
               ),
