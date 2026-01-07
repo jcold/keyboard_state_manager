@@ -1,122 +1,288 @@
 import 'package:flutter/material.dart';
+import 'keyboard_state_manager.dart';
 
-void main() {
-  runApp(const MyApp());
+// ==================== 使用示例 ====================
+
+/// 示例：笔记编辑器
+class NoteEditorExample extends StatefulWidget {
+  @override
+  State<NoteEditorExample> createState() => _NoteEditorExampleState();
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class _NoteEditorExampleState extends State<NoteEditorExample> {
+  double? _lockedToolbarHeight;
+  bool _showSecondaryToolbar = false;
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      appBar: AppBar(title: Text('键盘状态管理示例')),
+      body: KeyboardStateManager(
+        // 键盘开始显示/隐藏
+        onStateStart: (event) {
+          debugPrint('🚀 键盘状态开始: ${event.state}');
+
+          if (event.state == KeyboardState.showing) {
+            // 键盘开始显示
+            debugPrint('   键盘即将显示');
+          } else if (event.state == KeyboardState.hiding) {
+            // 键盘开始隐藏
+            debugPrint('   键盘即将隐藏');
+          }
+        },
+
+        // 键盘状态变化中（动画每帧）
+        onStateChange: (event) {
+          debugPrint('📊 键盘高度变化: ${event.currentHeight.toStringAsFixed(1)}px');
+        },
+
+        // 键盘状态稳定
+        onStateEnd: (event) {
+          debugPrint('✅ 键盘状态稳定: ${event.state}, 最终高度: ${event.finalHeight}');
+
+          if (event.state == KeyboardState.shown) {
+            // 键盘完全显示，获取最终高度
+            debugPrint('   键盘最终高度: ${event.finalHeight}px');
+          } else if (event.state == KeyboardState.hidden) {
+            // 键盘完全隐藏，解锁工具栏高度
+            if (!_showSecondaryToolbar) {
+              setState(() => _lockedToolbarHeight = null);
+              debugPrint('   解锁工具栏高度');
+            }
+          }
+        },
+
+        builder: (context, keyboardEvent) {
+          // 计算工具栏高度
+          final secondaryHeight = _showSecondaryToolbar
+              ? (_lockedToolbarHeight ??
+                    keyboardEvent.finalHeight ??
+                    keyboardEvent.currentHeight)
+              : 0.0;
+
+          final primaryHeight = 56.0;
+          final shouldShowToolbar =
+              keyboardEvent.isVisible || _showSecondaryToolbar;
+
+          // 计算内容区底部 padding
+          // 如果显示二级工具栏，键盘已隐藏，只计算工具栏高度
+          // 如果键盘可见，只计算键盘和一级工具栏高度
+          final bottomPadding = _showSecondaryToolbar
+              ? (primaryHeight + secondaryHeight)
+              : (keyboardEvent.isVisible
+                    ? (keyboardEvent.currentHeight + primaryHeight)
+                    : 0.0);
+
+          return Stack(
+            children: [
+              // 内容区
+              Positioned.fill(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: bottomPadding),
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          _buildStatusCard(keyboardEvent),
+                          SizedBox(height: 16),
+                          TextField(
+                            decoration: InputDecoration(
+                              labelText: '测试输入框',
+                              border: OutlineInputBorder(),
+                            ),
+                            maxLines: 5,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // 二级工具栏
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: secondaryHeight,
+                child: AnimatedContainer(
+                  duration: Duration(milliseconds: 200),
+                  color: Colors.grey[200],
+                  child: _showSecondaryToolbar
+                      ? Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text('二级工具栏'),
+                              Text(
+                                '高度: ${secondaryHeight.toStringAsFixed(0)}px',
+                              ),
+                              Text(
+                                '锁定: ${_lockedToolbarHeight != null ? "是" : "否"}',
+                              ),
+                            ],
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+
+              // 一级工具栏
+              Positioned(
+                bottom: _showSecondaryToolbar
+                    ? secondaryHeight
+                    : (keyboardEvent.isVisible
+                          ? keyboardEvent.currentHeight
+                          : 0.0),
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  ignoring: !shouldShowToolbar,
+                  child: AnimatedOpacity(
+                    opacity: shouldShowToolbar ? 1.0 : 0.0,
+                    duration: Duration(milliseconds: 200),
+                    child: Container(
+                      height: primaryHeight,
+                      color: Colors.blue[700],
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton(
+                            icon: Icon(Icons.more_vert, color: Colors.white),
+                            onPressed: () =>
+                                _toggleSecondaryToolbar(keyboardEvent),
+                          ),
+                          Text('一级工具栏', style: TextStyle(color: Colors.white)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
     );
   }
-}
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+  Widget _buildStatusCard(KeyboardStateEvent event) {
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(16),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('You have pushed the button this many times:'),
             Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+              '键盘状态监控',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            Divider(),
+            _buildStatusRow(
+              '状态',
+              _getStateText(event.state),
+              _getStateColor(event.state),
+            ),
+            _buildStatusRow(
+              '可见',
+              event.isVisible ? '是' : '否',
+              event.isVisible ? Colors.green : Colors.red,
+            ),
+            _buildStatusRow(
+              '动画中',
+              event.isAnimating ? '是' : '否',
+              event.isAnimating ? Colors.orange : Colors.grey,
+            ),
+            _buildStatusRow(
+              '当前高度',
+              '${event.currentHeight.toStringAsFixed(1)}px',
+              Colors.blue,
+            ),
+            _buildStatusRow(
+              '最终高度',
+              event.finalHeight != null
+                  ? '${event.finalHeight!.toStringAsFixed(1)}px'
+                  : '未知',
+              Colors.purple,
             ),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+
+  Widget _buildStatusRow(String label, String value, Color color) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: TextStyle(color: Colors.grey[700])),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              value,
+              style: TextStyle(color: color, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
       ),
     );
   }
+
+  String _getStateText(KeyboardState state) {
+    switch (state) {
+      case KeyboardState.hidden:
+        return '隐藏';
+      case KeyboardState.showing:
+        return '显示中';
+      case KeyboardState.shown:
+        return '已显示';
+      case KeyboardState.hiding:
+        return '隐藏中';
+    }
+  }
+
+  Color _getStateColor(KeyboardState state) {
+    switch (state) {
+      case KeyboardState.hidden:
+        return Colors.grey;
+      case KeyboardState.showing:
+        return Colors.orange;
+      case KeyboardState.shown:
+        return Colors.green;
+      case KeyboardState.hiding:
+        return Colors.orange;
+    }
+  }
+
+  void _toggleSecondaryToolbar(KeyboardStateEvent event) {
+    setState(() {
+      _showSecondaryToolbar = !_showSecondaryToolbar;
+
+      if (_showSecondaryToolbar) {
+        // 打开工具栏：锁定当前键盘高度
+        _lockedToolbarHeight = event.finalHeight ?? event.currentHeight;
+        debugPrint('🔒 锁定工具栏高度: $_lockedToolbarHeight');
+
+        // 隐藏键盘
+        FocusScope.of(context).unfocus();
+      } else {
+        // 关闭工具栏：显示键盘
+        debugPrint('🔓 关闭工具栏');
+      }
+    });
+  }
+}
+
+void main() {
+  runApp(
+    MaterialApp(home: NoteEditorExample(), debugShowCheckedModeBanner: false),
+  );
 }
