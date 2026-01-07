@@ -61,7 +61,7 @@ class KeyboardStateManager extends StatefulWidget {
     this.onStateStart,
     this.onStateChange,
     this.onStateEnd,
-    this.debounceDelay = const Duration(milliseconds: 300),
+    this.debounceDelay = const Duration(milliseconds: 100),
     this.rebuildOnHeightChange = false,
     required this.builder,
   });
@@ -150,8 +150,25 @@ class _KeyboardStateManagerState extends State<KeyboardStateManager>
         : KeyboardState.hidden;
 
     if (_currentState != newState) {
+      // 状态转换：从 showing→shown 或 hiding→hidden
       _stableHeight = _isKeyboardVisible ? _currentHeight : 0;
       _transitionToState(newState);
+    } else if (_currentState == KeyboardState.shown && _isKeyboardVisible) {
+      // 键盘已在显示状态，但高度发生了变化（如从全键盘切换到数字键盘）
+      // 更新稳定高度和最终高度
+      _stableHeight = _currentHeight;
+
+      final event = KeyboardStateEvent(
+        state: KeyboardState.shown,
+        currentHeight: _currentHeight,
+        finalHeight: _currentHeight,
+      );
+
+      // 通知高度已稳定（但状态未改变）
+      widget.onStateEnd?.call(event);
+
+      // 触发 rebuild 以更新 finalHeight
+      setState(() {});
     }
   }
 
